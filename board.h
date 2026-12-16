@@ -1,15 +1,27 @@
 #pragma once
 
+#include "snake.h"
 #include "types.h"
 #include <stdbool.h>
+#include <stdint.h>
 
-struct Board {
+typedef struct Board {
   Block blocks[WIDTH * WIDTH];
-};
+} Board;
 
-void init_board(Board *board, Snake *snake);
-void step(int *counter, int *curr_interval_idx, int ch, Board *board,
-          Snake *snake, bool is_sim);
-void spawn_food(Board *board);
-void is_collision(Board *board, Snake *snake);
-bool hits_horizontal_wall(int old_head, Direction dir);
+typedef enum { EASY = 10, MEDIUM = 23, HARD = 40 } Difficulty;
+
+typedef struct {
+  Board board;
+  Snake snake;
+  Difficulty difficulty;
+  int counter;
+  int interval_idx;
+  int intervals[NUM_INTERVALS];
+  uint64_t rng;
+} Game;
+
+// Start a fresh episode with a deterministic seed
+void game_reset(Game *game, Difficulty difficulty, uint64_t seed);
+// Advance one tick in the given direction. Returns false when the snake dies.
+bool game_step(Game *game, Direction direction);

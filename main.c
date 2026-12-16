@@ -1,26 +1,32 @@
 #include "board.h"
+#include "render.h"
 #include "snake.h"
 #include "types.h"
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
-int counter = 0;
-int intervals[NUM_INTERVALS];
-int curr_interval_idx = 0;
-
 struct termios orig_t;
+static bool raw_active = false;
 static const char ENTER_SCREEN[] =
     "\x1b[?1049h\x1b[?25l"; // alt screen + hide cursor
 static const char LEAVE_SCREEN[] =
     "\x1b[?1049l\x1b[?25h"; // leave alt screen + show cursor
 
-void disable_rawmode() {
+void disable_rawmode(void) {
+  if (!raw_active) {
+    return;
+  }
+  raw_active = false;
   write(STDOUT_FILENO, LEAVE_SCREEN, sizeof LEAVE_SCREEN - 1);
   tcsetattr(STDIN_FILENO, TCSANOW, &orig_t);
 }
 
-void enable_rawmode() {
+void enable_rawmode(void) {
   struct termios t;
   tcgetattr(STDIN_FILENO, &orig_t);
   t = orig_t;
@@ -29,19 +35,33 @@ void enable_rawmode() {
   t.c_cc[VTIME] = 0;
   tcsetattr(STDIN_FILENO, TCSANOW, &t);
   write(STDOUT_FILENO, ENTER_SCREEN, sizeof ENTER_SCREEN - 1);
+  raw_active = true;
   atexit(disable_rawmode);
 }
 
-int main() {
-  srand(89);
-  Board board;
-  Snake snake;
-  bool is_sim = false;
-  init_board(&board, &snake);
-
-  for (int i = 0; i < NUM_INTERVALS; i++) {
-    intervals[i] = rand() % 5 + 1;
+static bool key_to_direction(char key, Direction *out) {
+  switch (key) {
+  case 'k':
+    *out = UP;
+    return true;
+  case 'j':
+    *out = DOWN;
+    return true;
+  case 'l':
+    *out = RIGHT;
+    return true;
+  case 'h':
+    *out = LEFT;
+    return true;
+  default:
+    return false;
   }
+}
+
+int main(int argc, char **argv) {
+  uint64_t seed = argc > 1 ? strtoull(argv[1], NULL, 10) : (uint64_t)time(NULL);
+  Game game;
+  game_reset(&game, HARD, seed);
 
   enable_rawmode();
   bool quit = false;
@@ -58,7 +78,18 @@ int main() {
     if (quit) {
       break;
     }
-    step(&counter, &curr_interval_idx, ch, &board, &snake, is_sim);
+
+    Direction dir = game.snake.direction;
+    key_to_direction(ch, &dir);
+
+    bool res = game_step(&game, dir);
+    draw_game(&game);
+    if (!res) {
+      break;
+    }
     usleep(150000);
   }
+  disable_rawmode();
+  printf("Achived points: %d\n", game.snake.point);
+  return 0;
 }

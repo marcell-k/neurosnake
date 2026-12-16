@@ -1,12 +1,7 @@
 #include "snake.h"
 #include "board.h"
 #include "types.h"
-#include <assert.h>
 #include <stddef.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <termios.h>
-#include <unistd.h>
 
 void update_body(Board *board, Snake *snake, int old_head) {
   if (snake->body_count > 0) {
@@ -15,5 +10,6 @@ void update_body(Board *board, Snake *snake, int old_head) {
       snake->body_cords[i] = snake->body_cords[i + 1];
     }
     snake->body_cords[snake->body_count - 1] = old_head;
+    board->blocks[old_head] = BODY;
   }
 }

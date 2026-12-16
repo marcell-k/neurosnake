@@ -1,5 +1,5 @@
+#include "render.h"
 #include "board.h"
-#include "snake.h"
 #include "types.h"
 #include <stddef.h>
 #include <string.h>
@@ -19,13 +19,10 @@ static void append(const char *s) {
   frame_len += n;
 }
 
-void draw_board(Board *board, Snake *snake) {
+void draw_game(const Game *game) {
+  const Board *board = &game->board;
   frame_len = 0;
   append("\x1b[H"); // cursor home only — no full-screen clear
-
-  for (size_t i = 0; i < snake->body_count; i++) {
-    board->blocks[snake->body_cords[i]] = BODY;
-  }
 
   // Top border
   append("\x1b[90m╭");

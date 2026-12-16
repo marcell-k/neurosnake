@@ -1,5 +1,5 @@
 #pragma once
 
-#include "types.h"
+#include "board.h"
 
-void draw_board(Board *board, Snake *snake);
+void draw_game(const Game *game);
