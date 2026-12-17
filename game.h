@@ -15,7 +15,7 @@ typedef struct Food {
   size_t length;
 } Food;
 
-typedef enum { EASY = 10, MEDIUM = 23, HARD = 40 } Difficulty;
+typedef enum { EASY = 10, MEDIUM = 23, HARD = 60 } Difficulty;
 
 typedef struct {
   Board board;

@@ -1,6 +1,6 @@
 CC = clang
-CFLAGS = -std=c23 -O2 -Wall -Wextra -Wpedantic
-LDLIBS = -lm
+CFLAGS = -std=c23 -O3 -march=native -flto -pthread -Wall -Wextra -Wpedantic
+LDLIBS = -lm -pthread
 SRC = main.c game.c render.c snake.c eval.c nn.c rng.c cmaes.c
 OBJ = $(SRC:.c=.o)
 HDR = types.h game.h snake.h render.h eval.h nn.h rng.h cmaes.h

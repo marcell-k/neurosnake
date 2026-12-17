@@ -20,8 +20,6 @@ Direction action_to_direction(Direction current, int action) {
   return (Direction)(current + 1) % 4; // right
 }
 
-// Forward and right unit vectors for the current heading. All spatial features
-// are expressed in this frame, which matches the relative actions.
 static void heading_vectors(Direction dir, int *fx, int *fy, int *rx, int *ry) {
   switch (dir) {
   case UP:
@@ -92,13 +90,14 @@ static double cell_value(const Game *game, int x, int y) {
 static int reachable_area(const Game *game, int start, int cap) {
   static const int dx[4] = {0, 0, -1, 1};
   static const int dy[4] = {-1, 1, 0, 0};
-  bool seen[WIDTH * WIDTH] = {false};
+  // Bitset instead of bool[400]: clearing 7 words is much cheaper than 400 B.
+  uint64_t seen[(WIDTH * WIDTH + 63) / 64] = {0};
   int queue[WIDTH * WIDTH];
   int head = 0;
   int tail = 0;
   int count = 0;
 
-  seen[start] = true;
+  seen[start >> 6] |= 1ULL << (start & 63);
   queue[tail++] = start;
   while (head < tail && count < cap) {
     int pos = queue[head++];
@@ -112,14 +111,15 @@ static int reachable_area(const Game *game, int start, int cap) {
         continue;
       }
       int nb = ny * WIDTH + nx;
-      if (seen[nb]) {
+      uint64_t bit = 1ULL << (nb & 63);
+      if (seen[nb >> 6] & bit) {
         continue;
       }
       Block cell = game->board.blocks[nb];
       if (cell == WALL || cell == BODY || cell == HEAD) {
         continue;
       }
-      seen[nb] = true;
+      seen[nb >> 6] |= bit;
       queue[tail++] = nb;
     }
   }
@@ -161,7 +161,7 @@ static double distance_between(int x, int y) {
 }
 
 // Three closest foods, expressed as forward/right offsets plus normalised
-// distance. Missing foods are encoded as zeros.
+// distance.
 static void closest_foods(const Game *game, int fx, int fy, int rx, int ry,
                           double *out) {
   double best_d[3] = {1e9, 1e9, 1e9};
@@ -232,15 +232,22 @@ void extract_features(const Game *game, double *x) {
   closest_foods(game, fx, fy, rx, ry, &x[k]);
   k += 9;
 
-  // 26-29: reachable free area now, and after each of the three moves.
-  x[k++] =
-      (double)reachable_area(game, game->snake.head, FLOOD_CAP) / FLOOD_CAP;
+  // 26-29: reachable free area after each of the three moves. The head's own
+  // area is the three branches plus the head itself (the back is body), so
+  // this needs only 3 flood fills instead of 4.
+  int area[3];
   for (int action = 0; action < 3; action++) {
     Direction dir = action_to_direction(game->snake.direction, action);
     int next = step_target(game, dir);
-    x[k++] = next < 0
-                 ? 0.0
-                 : (double)reachable_area(game, next, FLOOD_CAP) / FLOOD_CAP;
+    area[action] = next < 0 ? 0 : reachable_area(game, next, FLOOD_CAP);
+  }
+  int head_area = 1 + area[0] + area[1] + area[2];
+  if (head_area > FLOOD_CAP) {
+    head_area = FLOOD_CAP;
+  }
+  x[k++] = (double)head_area / FLOOD_CAP;
+  for (int action = 0; action < 3; action++) {
+    x[k++] = (double)area[action] / FLOOD_CAP;
   }
 
   // 30: bias.
@@ -275,13 +282,10 @@ double evaluate_episode(const double *theta, Difficulty diff, uint64_t seed) {
 
   double score = (double)game.snake.point;
 
-  // Dying is worse than surviving, but food still dominates.
   if (!game.snake.alive) {
     score -= 50.0;
   }
 
-  // Small potential-based nudge: ending closer to food is better. Signed so it
-  // cannot be farmed by oscillating back and forth.
   if (game.food.length) {
     double end_dist = distance_between(game.snake.head, game.food.cords[0]);
     for (size_t i = 1; i < game.food.length; i++) {

@@ -25,6 +25,11 @@ int main(int argc, char **argv) {
   Game game;
   game_reset(&game, HARD, seed);
 
+  // Clear the terminal once before the first frame so old shell output is gone
+  // and the board starts at the top of the screen.
+  static const char CLEAR[] = "\x1b[2J\x1b[H";
+  write(STDOUT_FILENO, CLEAR, sizeof CLEAR - 1);
+
   double x[INPUT_SIZE];
   while (game.snake.alive && game.snake.point < 5000) {
     extract_features(&game, x);
