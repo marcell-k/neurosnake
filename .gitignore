@@ -1,2 +1,5 @@
 neurosnake
 *.o
+best_theta.bin
+train
+watch

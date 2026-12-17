@@ -1,5 +1,5 @@
 #pragma once
 
-#include "board.h"
+#include "game.h"
 
 void draw_game(const Game *game);

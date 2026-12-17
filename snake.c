@@ -1,5 +1,5 @@
 #include "snake.h"
-#include "board.h"
+#include "game.h"
 #include "types.h"
 #include <stddef.h>
 

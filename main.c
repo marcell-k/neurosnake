@@ -1,4 +1,4 @@
-#include "board.h"
+#include "game.h"
 #include "render.h"
 #include "snake.h"
 #include "types.h"
@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
     Direction dir = game.snake.direction;
     key_to_direction(ch, &dir);
 
-    bool res = game_step(&game, dir);
+    bool res = game_step(&game, dir, 2000);
     draw_game(&game);
     if (!res) {
       break;

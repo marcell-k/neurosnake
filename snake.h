@@ -7,7 +7,7 @@ struct Snake {
   Direction direction;
   int head;
   bool alive;
-  int body_cords[20];
+  int body_cords[NUM_INTERVALS];
   size_t body_count;
   int point;
 };

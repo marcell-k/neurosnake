@@ -1,20 +1,27 @@
-#include "board.h"
+#include "game.h"
+#include "rng.h"
 #include "snake.h"
 #include "types.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
-static uint32_t rng_next(Game *game) {
-  // splitmix64: small, fast, deterministic, and works with any seed (incl. 0)
-  uint64_t z = (game->rng += 0x9e3779b97f4a7c15ULL);
-  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-  z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-  return (uint32_t)((z ^ (z >> 31)) >> 32);
-}
+static void spawn_food(Board *board, Game *game);
 
-static int rng_below(Game *game, int bound) {
-  return (int)(rng_next(game) % (uint32_t)bound);
+static bool remove_food(Food *food, int target) {
+  for (size_t i = 0; i < food->length; i++) {
+    if (food->cords[i] == target) {
+      size_t remaining = food->length - i - 1;
+      if (remaining > 0) {
+        memmove(&food->cords[i], &food->cords[i + 1],
+                remaining * sizeof(food->cords[0]));
+      }
+      food->length--;
+      return true;
+    }
+  }
+  return false;
 }
 
 // --- init board ---
@@ -24,10 +31,10 @@ void game_reset(Game *game, Difficulty difficulty, uint64_t seed) {
   g.rng = seed;
 
   for (int i = 0; i < NUM_INTERVALS; i++) {
-    g.intervals[i] = rng_below(&g, 5) + 1;
+    g.intervals[i] = rng_below(&g.rng, 5) + 1;
   }
 
-  int head = rng_below(&g, WIDTH * WIDTH);
+  int head = rng_below(&g.rng, WIDTH * WIDTH);
   if (head % WIDTH == WIDTH - 1) { /* on the right side push back one*/
     head--;
   }
@@ -41,10 +48,14 @@ void game_reset(Game *game, Difficulty difficulty, uint64_t seed) {
   g.snake.alive = true;
   g.snake.body_count = 0;
   g.snake.point = 0;
+  g.counter = 0;
+  g.steps = 0;
+  g.interval_idx = 0;
+  g.food.length = 0;
 
   int walls = 0;
   while (walls < (int)difficulty) {
-    int idx = rng_below(&g, WIDTH * WIDTH);
+    int idx = rng_below(&g.rng, WIDTH * WIDTH);
     if (g.board.blocks[idx] == EMPTY) {
       g.board.blocks[idx] = WALL;
       walls++;
@@ -52,6 +63,7 @@ void game_reset(Game *game, Difficulty difficulty, uint64_t seed) {
   }
 
   *game = g;
+  spawn_food(&game->board, game);
 }
 
 // --- spawn ---
@@ -62,23 +74,25 @@ static void spawn_food(Board *board, Game *game) {
       free++;
     }
   }
-  if (free == 0) {
+  if (free == 0 || game->food.length >= NUM_INTERVALS) {
     return;
   }
 
   int idx;
   do {
-    idx = rng_below(game, WIDTH * WIDTH);
+    idx = rng_below(&game->rng, WIDTH * WIDTH);
   } while (board->blocks[idx] != EMPTY);
   board->blocks[idx] = FOOD;
+  game->food.cords[game->food.length] = idx;
+  game->food.length++;
 }
 
 // --- game step ---
-bool game_step(Game *game, Direction direction) {
+bool game_step(Game *game, Direction direction, int max_point) {
   Board *board = &game->board;
   Snake *snake = &game->snake;
 
-  if (!snake->alive) {
+  if (!snake->alive || snake->point > max_point || game->steps >= MAX_STEPS) {
     return false;
   }
 
@@ -127,7 +141,8 @@ bool game_step(Game *game, Direction direction) {
 
   if (cell == FOOD) {
     snake->point += 100;
-    if (snake->body_count < 20) {
+    remove_food(&game->food, new_head);
+    if (snake->body_count < NUM_INTERVALS) {
       snake->body_cords[snake->body_count] = old_head;
       snake->body_count += 1;
       board->blocks[old_head] = BODY;
@@ -141,6 +156,6 @@ bool game_step(Game *game, Direction direction) {
   snake->head = new_head;
   board->blocks[new_head] = HEAD;
   game->counter++;
-  snake->point++;
+  game->steps++;
   return true;
 }

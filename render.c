@@ -1,5 +1,5 @@
 #include "render.h"
-#include "board.h"
+#include "game.h"
 #include "types.h"
 #include <stddef.h>
 #include <string.h>
