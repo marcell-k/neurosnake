@@ -1,6 +1,6 @@
 # neurosnake
 
-A terminal snake game, plus a neural network trained with CMA-ES to play it.
+Terminal snake game, plus a neural network trained with CMA-ES to play it.
 
 ## Commands
 

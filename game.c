@@ -1,6 +1,5 @@
 #include "game.h"
 #include "rng.h"
-#include "snake.h"
 #include "types.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -8,6 +7,17 @@
 #include <string.h>
 
 static void spawn_food(Board *board, Game *game);
+
+void update_body(Board *board, Snake *snake, int old_head) {
+  if (snake->body_count > 0) {
+    board->blocks[snake->body_cords[0]] = EMPTY;
+    for (size_t i = 0; i < snake->body_count - 1; i++) {
+      snake->body_cords[i] = snake->body_cords[i + 1];
+    }
+    snake->body_cords[snake->body_count - 1] = old_head;
+    board->blocks[old_head] = BODY;
+  }
+}
 
 static bool remove_food(Food *food, int target) {
   for (size_t i = 0; i < food->length; i++) {

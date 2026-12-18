@@ -1,10 +1,18 @@
 #pragma once
 
-#include "snake.h"
 #include "types.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+struct Snake {
+  Direction direction;
+  int head;
+  bool alive;
+  int body_cords[NUM_INTERVALS];
+  size_t body_count;
+  int point;
+};
 
 typedef struct Board {
   Block blocks[WIDTH * WIDTH];
@@ -33,3 +41,5 @@ typedef struct {
 void game_reset(Game *game, Difficulty difficulty, uint64_t seed);
 // Advance one tick in the given direction. Returns false when the snake dies.
 bool game_step(Game *game, Direction direction, int max_step);
+
+void update_body(Board *board, Snake *snake, int old_head);
