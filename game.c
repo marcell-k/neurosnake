@@ -8,7 +8,7 @@
 
 static void spawn_food(Board *board, Game *game);
 
-void update_body(Board *board, Snake *snake, int old_head) {
+static void update_body(Board *board, Snake *snake, int old_head) {
   if (snake->body_count > 0) {
     board->blocks[snake->body_cords[0]] = EMPTY;
     for (size_t i = 0; i < snake->body_count - 1; i++) {

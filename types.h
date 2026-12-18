@@ -11,7 +11,9 @@
 typedef enum { EMPTY, FOOD, WALL, BODY, HEAD } Block;
 typedef enum { UP, RIGHT, DOWN, LEFT } Direction;
 
-typedef struct Board Board;
-typedef struct Snake Snake;
+// Terminal escape sequences.
+#define ENTER_SCREEN "\x1b[?1049h\x1b[2J\x1b[H\x1b[?25l" // alt screen + clear + home + hide cursor
+#define LEAVE_SCREEN "\x1b[?1049l\x1b[?25h"              // leave alt screen + show cursor
+#define CLEAR_SCREEN "\x1b[2J\x1b[H"
 
 #endif

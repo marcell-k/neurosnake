@@ -11,11 +11,6 @@
 
 struct termios orig_t;
 static bool raw_active = false;
-static const char ENTER_SCREEN[] =
-    "\x1b[?1049h\x1b[2J\x1b[H\x1b[?25l"; // alt screen + clear + home + hide
-                                         // cursor
-static const char LEAVE_SCREEN[] =
-    "\x1b[?1049l\x1b[?25h"; // leave alt screen + show cursor
 
 void disable_rawmode(void) {
   if (!raw_active) {

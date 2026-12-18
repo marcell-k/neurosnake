@@ -20,6 +20,6 @@ watch: $(WATCH_OBJ)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f neurosnake test_ask train watch $(OBJ) test_ask.o train.o watch.o
+	rm -f neurosnake train watch $(OBJ) train.o watch.o
 
 .PHONY: clean
