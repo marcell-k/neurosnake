@@ -5,6 +5,8 @@
 #define NUM_INTERVALS 50
 // Hard cap on an episode so a snake that loops forever cannot stall training.
 #define MAX_STEPS 1000
+// Starve after this many steps without eating. Kills loopers early.
+#define HUNGER_LIMIT 150
 
 #include <stdbool.h>
 

@@ -1,9 +1,12 @@
 CC = clang
-CFLAGS = -std=c23 -O3 -march=native -flto -pthread -Wall -Wextra -Wpedantic
+EXTRA ?=
+CFLAGS = -std=c23 -O3 -march=native -flto -pthread -Wall -Wextra -Wpedantic $(EXTRA)
 LDLIBS = -lm -pthread
-SRC = main.c game.c render.c eval.c nn.c rng.c cmaes.c
+SRC = main.c game.c render.c term.c eval.c nn.c rng.c cmaes.c
 OBJ = $(SRC:.c=.o)
-HDR = types.h game.h render.h eval.h nn.h rng.h cmaes.h
+DEPFLAGS = -MMD -MP
+DBGFLAGS = -std=c23 -g -O0 -fsanitize=address,undefined -pthread -Wall -Wextra -Wpedantic $(EXTRA)
+ 
 
 neurosnake: $(OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
@@ -12,14 +15,20 @@ TRAIN_OBJ = train.o game.o eval.o nn.o rng.o cmaes.o
 train: $(TRAIN_OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
 
-WATCH_OBJ = watch.o game.o render.o eval.o nn.o rng.o
+WATCH_OBJ = watch.o game.o render.o term.o eval.o nn.o rng.o
 watch: $(WATCH_OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
 
-%.o: %.c $(HDR)
-	$(CC) $(CFLAGS) -c $< -o $@
+%.o: %.c
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 clean:
-	rm -f neurosnake train watch $(OBJ) train.o watch.o
+	rm -f neurosnake train watch $(OBJ) train.o watch.o *.d
 
-.PHONY: clean
+# Sanitizer build. Cleans first so release and debug objects never mix.
+debug: clean
+	$(MAKE) CFLAGS="$(DBGFLAGS)" neurosnake train watch
+
+-include $(wildcard *.d)
+
+.PHONY: clean debug

@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #define N_GENS 300
+#define LAMBDA 96 // default 4+3ln(n) ~ 22 too small for noisy fitness
 #define INIT_SIGMA 0.5
 #define TRAIN_SEED 89
 #define VAL_SEED 1000
@@ -73,8 +74,13 @@ int main(int argc, char **argv) {
     gens = N_GENS;
   }
 
+  int lambda = argc > 2 ? atoi(argv[2]) : LAMBDA;
+  if (lambda < 4) {
+    lambda = LAMBDA;
+  }
+
   CMAES es;
-  cmaes_init(&es, N_PARAMS, INIT_SIGMA, TRAIN_SEED);
+  cmaes_init(&es, N_PARAMS, INIT_SIGMA, TRAIN_SEED, lambda);
 
   double *x = malloc((size_t)es.lambda_ * es.dim * sizeof(double));
   double *y = malloc((size_t)es.lambda_ * es.dim * sizeof(double));

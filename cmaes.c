@@ -31,13 +31,13 @@ void free_cmaes(CMAES *es) {
   free(es->C);
   free(es->p_sigma);
   free(es->p_c);
-  free(es->_c_inv_sqrt);
 }
 
-void cmaes_init(CMAES *es, size_t dim, double sigma, uint64_t seed) {
+void cmaes_init(CMAES *es, size_t dim, double sigma, uint64_t seed,
+                int lambda) {
   es->dim = dim;
   double d = (double)dim; // dimension cast to double for calculation
-  es->lambda_ = 4 + (int)(3 * log(d));
+  es->lambda_ = lambda > 0 ? lambda : 4 + (int)(3 * log(d));
   es->mu = es->lambda_ / 2;
   es->weights = alloc_vector(es->mu);
   calculate_weights(es->weights, es->mu, es->mu);
@@ -63,19 +63,18 @@ void cmaes_init(CMAES *es, size_t dim, double sigma, uint64_t seed) {
 
   // covariance adaptation constants
   es->c_c = (4 + es->mu_eff / dim) / (dim + 4 + 2 * es->mu_eff / dim);
-  es->c_1 = 2 / (pow(dim + 1.3, 2) + es->mu_eff);
+  // sep-CMA-ES (Ros & Hansen 2008): diagonal C has only n params to learn,
+  // so both rates scale by (n+2)/3.
+  double sep = (d + 2.0) / 3.0;
+  es->c_1 = fmin(1.0, sep * 2 / (pow(d + 1.3, 2) + es->mu_eff));
   double p1 = 1.0 - es->c_1;
-  double p2 = 2.0 * (es->mu_eff - 2.0 + 1.0 / es->mu_eff) /
+  double p2 = sep * 2.0 * (es->mu_eff - 2.0 + 1.0 / es->mu_eff) /
               (pow(d + 2.0, 2) + es->mu_eff);
   es->c_mu = p1 < p2 ? p1 : p2;
   es->p_sigma = alloc_vector(dim);
   es->p_c = alloc_vector(dim);
   es->generation = 0;
 
-  es->_c_inv_sqrt = alloc_vector(dim);
-  for (size_t i = 0; i < dim; i++) {
-    es->_c_inv_sqrt[i] = 1.0;
-  }
   es->rng = seed;
 }
 
@@ -89,13 +88,11 @@ static double randn(uint64_t *rng) {
 }
 
 void cmaes_ask(CMAES *es, double *x, double *y) {
-  double z[es->lambda_ * es->dim];
-  for (size_t i = 0; i < es->lambda_ * es->dim; i++) {
-    z[i] = randn(&es->rng); // z_k ~ N(0, I)
-  }
-  for (size_t i = 0; i < (size_t)es->lambda_; i++) {
+  size_t lambda = (size_t)es->lambda_;
+  for (size_t i = 0; i < lambda; i++) {
     for (size_t j = 0; j < es->dim; j++) {
-      y[i * es->dim + j] = sqrt(es->C[j]) * z[i * es->dim + j];
+      double z = randn(&es->rng); // z_k ~ N(0, I), same draw order as before
+      y[i * es->dim + j] = sqrt(es->C[j]) * z;
       x[i * es->dim + j] = es->mean[j] + es->sigma * y[i * es->dim + j];
     }
   }

@@ -8,6 +8,8 @@
 
 // Cap for the flood-fill features. Anything at or above this counts as "safe".
 #define FLOOD_CAP 64
+#define APPROACH_BONUS 0.05 // per step that gets closer to nearest food
+#define DEATH_PENALTY 50.0
 
 Direction action_to_direction(Direction current, int action) {
   assert(action == 0 || action == 1 || action == 2);
@@ -85,8 +87,14 @@ static double cell_value(const Game *game, int x, int y) {
   }
 }
 
+// Cell the tail vacates next tick, or -1 with no body. Safe to enter.
+static int tail_cell(const Game *game) {
+  return game->snake.body_count > 0 ? game->snake.body_cords[0] : -1;
+}
+
 // Number of free cells reachable from `start`, capped at `cap`. Body and walls
-// block, so a small value means the snake is about to trap itself.
+// block (tail excepted), so a small value means the snake is about to trap
+// itself.
 static int reachable_area(const Game *game, int start, int cap) {
   static const int dx[4] = {0, 0, -1, 1};
   static const int dy[4] = {-1, 1, 0, 0};
@@ -96,6 +104,7 @@ static int reachable_area(const Game *game, int start, int cap) {
   int head = 0;
   int tail = 0;
   int count = 0;
+  int tail_pos = tail_cell(game);
 
   seen[start >> 6] |= 1ULL << (start & 63);
   queue[tail++] = start;
@@ -116,7 +125,7 @@ static int reachable_area(const Game *game, int start, int cap) {
         continue;
       }
       Block cell = game->board.blocks[nb];
-      if (cell == WALL || cell == BODY || cell == HEAD) {
+      if (cell == WALL || (cell == BODY && nb != tail_pos) || cell == HEAD) {
         continue;
       }
       seen[nb >> 6] |= bit;
@@ -147,17 +156,33 @@ static int step_target(const Game *game, Direction dir) {
   if (x < 0 || x >= WIDTH || y < 0 || y >= WIDTH) {
     return -1;
   }
-  Block cell = game->board.blocks[y * WIDTH + x];
-  if (cell == WALL || cell == BODY) {
+  int target = y * WIDTH + x;
+  Block cell = game->board.blocks[target];
+  if (cell == WALL || (cell == BODY && target != tail_cell(game))) {
     return -1;
   }
-  return y * WIDTH + x;
+  return target;
 }
 
 static double distance_between(int x, int y) {
   int horizontal_diff = abs(x % WIDTH - y % WIDTH);
   int vertical_diff = abs(x / WIDTH - y / WIDTH);
   return (double)(horizontal_diff + vertical_diff);
+}
+
+// Manhattan distance from head to nearest food, 0 if none.
+static double nearest_food_dist(const Game *game) {
+  if (game->food.length == 0) {
+    return 0.0;
+  }
+  double best = distance_between(game->snake.head, game->food.cords[0]);
+  for (size_t i = 1; i < game->food.length; i++) {
+    double d = distance_between(game->snake.head, game->food.cords[i]);
+    if (d < best) {
+      best = d;
+    }
+  }
+  return best;
 }
 
 // Three closest foods, expressed as forward/right offsets plus normalised
@@ -250,7 +275,23 @@ void extract_features(const Game *game, double *x) {
     x[k++] = (double)area[action] / FLOOD_CAP;
   }
 
-  // 30: bias.
+  // 30: snake length.
+  x[k++] = (double)game->snake.body_count / NUM_INTERVALS;
+
+  // 31-32: tail offset (forward, right).
+  int tail = tail_cell(game);
+  double tail_f = 0.0;
+  double tail_r = 0.0;
+  if (tail >= 0) {
+    int dx = tail % WIDTH - hx;
+    int dy = tail / WIDTH - hy;
+    tail_f = (double)(dx * fx + dy * fy) / (WIDTH - 1);
+    tail_r = (double)(dx * rx + dy * ry) / (WIDTH - 1);
+  }
+  x[k++] = tail_f;
+  x[k++] = tail_r;
+
+  // 33: bias.
   x[k++] = 1.0;
 
   assert(k == INPUT_SIZE);
@@ -260,41 +301,28 @@ double evaluate_episode(const double *theta, Difficulty diff, uint64_t seed) {
   Game game;
   game_reset(&game, diff, seed);
   double x[INPUT_SIZE];
-  double start_dist =
-      game.food.length ? distance_between(game.snake.head, game.food.cords[0])
-                       : 0.0;
-  for (size_t i = 1; i < game.food.length; i++) {
-    double d = distance_between(game.snake.head, game.food.cords[i]);
-    if (d < start_dist) {
-      start_dist = d;
-    }
-  }
+  double bonus = 0.0;
 
-  while (game.snake.alive && game.snake.point < 2000) {
+  while (game.snake.alive) {
     extract_features(&game, x);
     int action = nn_forward(theta, x);
 
     Direction direction = action_to_direction(game.snake.direction, action);
-    if (!game_step(&game, direction, 2000)) {
+    int points = game.snake.point;
+    double before = nearest_food_dist(&game);
+    if (!game_step(&game, direction)) {
       break;
     }
-  }
-
-  double score = (double)game.snake.point;
-
-  if (!game.snake.alive) {
-    score -= 50.0;
-  }
-
-  if (game.food.length) {
-    double end_dist = distance_between(game.snake.head, game.food.cords[0]);
-    for (size_t i = 1; i < game.food.length; i++) {
-      double d = distance_between(game.snake.head, game.food.cords[i]);
-      if (d < end_dist) {
-        end_dist = d;
-      }
+    // Reward progress per step, not net distance. Ate this step: skip, the
+    // nearest food jumps. Loopers are cut off by HUNGER_LIMIT.
+    if (game.snake.point == points && nearest_food_dist(&game) < before) {
+      bonus += APPROACH_BONUS;
     }
-    score += 0.5 * (start_dist - end_dist);
+  }
+
+  double score = (double)game.snake.point + bonus;
+  if (!game.snake.alive) {
+    score -= DEATH_PENALTY;
   }
 
   return score;

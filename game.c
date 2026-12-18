@@ -39,6 +39,7 @@ void game_reset(Game *game, Difficulty difficulty, uint64_t seed) {
   Game g = {0};
   g.difficulty = difficulty;
   g.rng = seed;
+  g.seed = seed;
 
   for (int i = 0; i < NUM_INTERVALS; i++) {
     g.intervals[i] = rng_below(&g.rng, 5) + 1;
@@ -98,11 +99,11 @@ static void spawn_food(Board *board, Game *game) {
 }
 
 // --- game step ---
-bool game_step(Game *game, Direction direction, int max_point) {
+bool game_step(Game *game, Direction direction) {
   Board *board = &game->board;
   Snake *snake = &game->snake;
 
-  if (!snake->alive || snake->point > max_point || game->steps >= MAX_STEPS) {
+  if (!snake->alive || game->steps >= MAX_STEPS) {
     return false;
   }
 
@@ -167,5 +168,11 @@ bool game_step(Game *game, Direction direction, int max_point) {
   board->blocks[new_head] = HEAD;
   game->counter++;
   game->steps++;
+  if (cell == FOOD) {
+    game->since_food = 0;
+  } else if (++game->since_food >= HUNGER_LIMIT) {
+    snake->alive = false; // starved, same -50 death penalty in eval
+    return false;
+  }
   return true;
 }

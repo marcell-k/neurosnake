@@ -1,40 +1,14 @@
 #include "game.h"
 #include "render.h"
+#include "term.h"
 #include "types.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <termios.h>
 #include <time.h>
-#include <unistd.h>
 
-struct termios orig_t;
-static bool raw_active = false;
-
-void disable_rawmode(void) {
-  if (!raw_active) {
-    return;
-  }
-  raw_active = false;
-  write(STDOUT_FILENO, LEAVE_SCREEN, sizeof LEAVE_SCREEN - 1);
-  tcsetattr(STDIN_FILENO, TCSANOW, &orig_t);
-}
-
-void enable_rawmode(void) {
-  struct termios t;
-  tcgetattr(STDIN_FILENO, &orig_t);
-  t = orig_t;
-  t.c_lflag &= ~(ICANON | ECHO);
-  t.c_cc[VMIN] = 0;
-  t.c_cc[VTIME] = 0;
-  tcsetattr(STDIN_FILENO, TCSANOW, &t);
-  write(STDOUT_FILENO, ENTER_SCREEN, sizeof ENTER_SCREEN - 1);
-  raw_active = true;
-  atexit(disable_rawmode);
-}
-
-static bool key_to_direction(char key, Direction *out) {
+static bool key_to_direction(int key, Direction *out) {
   switch (key) {
   case 'k':
     *out = UP;
@@ -59,32 +33,28 @@ int main(int argc, char **argv) {
   game_reset(&game, HARD, seed);
 
   enable_rawmode();
-  bool quit = false;
-  while (!quit) {
-    char ch = '\0', tmp;
-    // Drain all pending input; keep the most recent key, but 'q' always wins
-    while (read(STDIN_FILENO, &tmp, 1) > 0) {
-      if (tmp == 'q') {
-        quit = true;
-        break;
-      }
-      ch = tmp;
-    }
-    if (quit) {
+  while (true) {
+    int ch = term_read_key();
+    if (ch == 'q') {
       break;
     }
 
     Direction dir = game.snake.direction;
-    key_to_direction(ch, &dir);
+    Direction want = dir;
+    // Ignore 180° reversal: head would hit neck.
+    if (key_to_direction(ch, &want) && (Direction)((want + 2) % 4) != dir) {
+      dir = want;
+    }
 
-    bool res = game_step(&game, dir, 2000);
-    draw_game(&game);
+    bool res = game_step(&game, dir);
+    draw_game(&game, "hjkl / arrows: move   q: quit");
     if (!res) {
       break;
     }
-    usleep(150000);
+    sleep_ms(150);
   }
   disable_rawmode();
-  printf("Achived points: %d\n", game.snake.point);
+  printf("Achieved points: %d (seed %llu)\n", game.snake.point,
+         (unsigned long long)seed);
   return 0;
 }

@@ -1,3 +1,5 @@
+#pragma once
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -8,7 +10,7 @@ typedef struct CMAES {
   int lambda_;     // population size
   int mu;          // nmb of parents
   double *weights; // (mu, )
-  double mu_eff;   // `1/sum(weights)`
+  double mu_eff;   // `1/sum(weights^2)`
   double *mean;    // (dim, )
   double *C;       // covariance matrix, (dim, dim)
   double sigma;    // step size
@@ -25,13 +27,13 @@ typedef struct CMAES {
   double *p_sigma; // evolution path for sigma
   double *p_c;     // evolution path for C
   size_t generation;
-  double *_c_inv_sqrt; // C ^ (-1 / 2), refreshed in ask()
 
   uint64_t rng;
 } CMAES;
 
 void free_cmaes(CMAES *es);
-void cmaes_init(CMAES *es, size_t n, double sigma, uint64_t seed);
+// lambda <= 0: default 4 + 3 ln(n).
+void cmaes_init(CMAES *es, size_t n, double sigma, uint64_t seed, int lambda);
 void cmaes_tell(CMAES *es, const double *y, const double *fitness);
 // Sample `lambda_` candidates from `N(mean, sigma^2 * C)`.
 void cmaes_ask(CMAES *es, double *x, double *y);
